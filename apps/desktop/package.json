@@ -36,7 +36,7 @@
     "bb-app": "workspace:*",
     "electron-updater": "^6.8.11",
     "semver": "^7.7.0",
-    "ws": "^8.19.0",
+    "ws": "^8.23.0",
     "zod": "^4.3.6",
     "@bb/process-utils": "workspace:*"
   },
