@@ -48,7 +48,7 @@
     "pino-roll": "^4.0.0",
     "proper-lockfile": "^4.1.2",
     "semver": "^7.7.4",
-    "ws": "^8.19.0",
+    "ws": "^8.23.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
