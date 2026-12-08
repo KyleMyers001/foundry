@@ -12,16 +12,22 @@ async function downloadSplitAssets(id: string): Promise<void> {
       if (requested.has(url) || performance.getEntriesByName(url).length > 0)
         return;
       requested.add(url);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10_000);
       try {
         const response = await fetch(url, {
           cache: "force-cache",
           priority: "low",
+          signal: controller.signal,
         });
         if (!response.ok)
           throw new Error(`Prefetch failed: ${response.status}`);
         await response.arrayBuffer();
       } catch {
+        controller.abort();
         requested.delete(url);
+      } finally {
+        clearTimeout(timeout);
       }
     }),
   );
