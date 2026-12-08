@@ -36,6 +36,10 @@ import { createBbAppManagedConfigReloader } from "./services/system/bb-app-manag
 import { startGatedPerformanceDiagnostics } from "./services/system/performance-diagnostics.js";
 import { startEventLoopStallMonitor } from "./services/system/event-loop-stall-monitor.js";
 import {
+  createThreadpoolStackCapture,
+  startThreadpoolStallMonitor,
+} from "./services/system/threadpool-stall-monitor.js";
+import {
   runPeriodicSweeps,
   runStartupRecoverySweep,
 } from "./services/system/periodic-sweeps.js";
@@ -276,6 +280,19 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     platform: process.platform,
     windowsUserPath: createWindowsUserPath(process.env),
   });
+  const writeStderrLine = (line: string) => {
+    process.stderr.write(`${line}\n`);
+  };
+  const threadpoolStallMonitor = startThreadpoolStallMonitor({
+    captureStacks: createThreadpoolStackCapture({
+      logsDir: join(serverConfig.BB_DATA_DIR, "logs"),
+      pid: process.pid,
+      platform: process.platform,
+      writeDiagnostic: writeStderrLine,
+    }),
+    logger,
+    writeDiagnostic: writeStderrLine,
+  });
   const {
     app,
     closeWebSockets,
@@ -316,6 +333,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       },
       staticDir,
       performanceDiagnosticsEnabled: () => diagnosticsEnabled(),
+      threadpoolStall: threadpoolStallMonitor.currentStall,
     },
   );
   disconnectImportedDaemonSessions(
@@ -454,6 +472,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       appUpdate.dispose();
       providerModelCatalogPrewarm?.stop();
       eventLoopStallMonitor.stop();
+      threadpoolStallMonitor.stop();
       await performanceDiagnostics.stop();
       stopDaemonLivenessChecks();
       if (sweepInterval !== null) {

@@ -202,6 +202,33 @@ describe("server skeleton", () => {
     });
   });
 
+  it("answers /health with 503 while the threadpool is stalled instead of waiting on it", async () => {
+    const harness = await createTestAppHarness();
+    let stall: { pendingMs: number; thresholdMs: number } | null = {
+      pendingMs: 42_000,
+      thresholdMs: 15_000,
+    };
+    const { app } = createApp(harness.deps, {
+      threadpoolStall: () => stall,
+    });
+    try {
+      const stalled = await app.request("/health");
+      expect(stalled.status).toBe(503);
+      await expect(readJson(stalled)).resolves.toEqual({
+        ok: false,
+        error: "Server threadpool stalled",
+        threadpoolStall: { pendingMs: 42_000, thresholdMs: 15_000 },
+      });
+
+      stall = null;
+      const recovered = await app.request("/health");
+      expect(recovered.status).toBe(200);
+      await expect(readJson(recovered)).resolves.toEqual({ ok: true });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("rejects internal routes without a bearer token", async () => {
     await withTestHarness(async (harness) => {
       const response = await harness.app.request("/internal/session/open", {
