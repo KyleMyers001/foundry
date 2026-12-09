@@ -135,6 +135,7 @@ import {
 } from "./services/server-move/coordinator.js";
 import { createDefaultServerMoveEnvironment } from "./services/server-move/environment.js";
 import { readServerMoveHealth } from "./services/server-move/health.js";
+import type { ThreadpoolStall } from "./services/system/threadpool-stall-monitor.js";
 import type { RestoredServerMoveRun } from "./services/server-move/reconcile.js";
 import {
   serverMoveFreezeMiddleware,
@@ -197,6 +198,7 @@ interface CreateAppOptions {
   slowApiRequestLogThresholdMs?: number;
   performanceDiagnosticsEnabled?: () => boolean;
   staticDir?: string;
+  threadpoolStall?: () => ThreadpoolStall | null;
 }
 
 interface StaticResponseHeadersArgs {
@@ -543,6 +545,13 @@ export function createApp(
   });
   app.onError(createServerErrorHandler(deps.logger));
   app.get("/health", async (context) => {
+    const threadpoolStall = options?.threadpoolStall?.() ?? null;
+    if (threadpoolStall !== null) {
+      return context.json(
+        { ok: false, error: "Server threadpool stalled", threadpoolStall },
+        503,
+      );
+    }
     const serverMove = await readServerMoveHealth({
       dataDir: deps.config.dataDir,
       pending: pendingServerMove,

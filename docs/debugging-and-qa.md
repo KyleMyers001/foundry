@@ -842,6 +842,37 @@ applied chunk.
    without blocking the loop; require corroborating loop delay, stage timings,
    or sampled execution before calling them stalls.
 
+## Server Threadpool Stalls
+
+The server probes the libuv threadpool every five seconds. A probe still queued
+after 15 seconds means every worker is busy or blocked. Requests that need file
+I/O, DNS lookups, compression, or WebCrypto then wait without logging: API JSON
+of 1 KB or more is compressed, `/internal` daemon routes hash API keys, and
+`/health` reads server-move state. WebSocket heartbeats, synchronous SQLite, and
+identity-encoded responses keep working, so the host stays connected while
+pages load forever. The rotating logger also writes through the threadpool, so
+its lines wait for recovery and are lost if the process is killed.
+
+On a stall the server:
+
+- writes a `Server threadpool stalled` JSON line synchronously to
+  `logs/server-stdio.log`, with `pendingMs`, `pid`, and `activeResources`
+  (counts from `process.getActiveResourcesInfo()`: `FSReqCallback` and
+  `FSReqPromise` are file operations, `GetAddrInfoReqWrap` is a DNS lookup);
+- on macOS, runs `/usr/bin/sample` for three seconds into
+  `logs/process-server-threadpoolStall-<timestamp>.txt`, named by
+  `stackSample` in that line. Each `libuv-worker` thread shows its blocking
+  call, for example `uv__fs_work` then `__open`;
+- answers `/health` with HTTP 503 and
+  `{ ok: false, error: "Server threadpool stalled", threadpoolStall: { pendingMs, thresholdMs } }`
+  instead of waiting.
+
+When the probe completes, `Server threadpool recovered` with `stalledMs` goes
+to `server-stdio.log` and the server log. Gaps of 60 seconds or more between
+probes count as system sleep, not stall time. A process with blocked workers
+cannot exit normally, because libuv joins every worker at exit; stopping it
+takes SIGKILL, which the launcher sends after its termination timeout.
+
 ## Workspace Context Read Limits
 
 The server passes `host.read_workspace_agent_context` its project skill read
